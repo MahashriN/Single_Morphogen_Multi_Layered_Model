@@ -21,7 +21,7 @@ for k = 1:M
     nodes = p(:,t(:,k));              % 2x3 coordinates of element
     C = [nodes(:,2)-nodes(:,1), nodes(:,3)-nodes(:,1)]; % Jacobian
     Cdet = det(C);
-    CinvT = inv(C)';                  
+    CinvT = inv(C)';                  % (C^-1)^T
 
     node_ids = t(:,k);                % 3 local node indices
     Local_M = zeros(3,3);
@@ -31,12 +31,12 @@ for k = 1:M
     for i = 1:3
         for j = 1:3
             % Mass matrix entry
-            Local_M(i,j) = (basis_ip(i,:) .* basis_ip(j,:)) * iw' * Cdet;
+            Local_M(i,j) = (basis_ip(i,:) .* basis_ip(j,:)) * iw' * (Cdet/2);
 
             % Stiffness matrix entry (integral of grad phi_i · grad phi_j)
             gi = CinvT * squeeze(grad_basis_ip(:,:,i)); % 2xnq
             gj = CinvT * squeeze(grad_basis_ip(:,:,j)); % 2xnq
-            Local_S(i,j) = sum(sum(gi .* gj,1) .* iw) * Cdet;
+            Local_S(i,j) = sum(sum(gi .* gj,1) .* iw) * (Cdet/2);
         end
     end
 
