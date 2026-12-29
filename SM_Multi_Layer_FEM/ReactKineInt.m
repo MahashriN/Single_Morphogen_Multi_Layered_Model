@@ -37,7 +37,7 @@ end
 
     Local_load = zeros(3,1);
     for i = 1:3
-        Local_load(i) = (f_nl .* basis_ip(i,:)) * iw' * Cdet;
+        Local_load(i) = (f_nl .* basis_ip(i,:)) * iw' * (Cdet/2);
     end
     F(node_ids) = F(node_ids) + Local_load;
 end
