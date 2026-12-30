@@ -32,8 +32,9 @@ jjj = drawperframe*(jj)+1;
 N=3;
 L=20;
 H=0.05;
-eta_23 = 0.1; 
-eta_12 = 0.1; 
+eta=0.05;
+eta_23 = eta; 
+eta_12 = eta; 
 
 %% saving folder and name
 folder='D:\MATLAB Output\SM_Multi_Layer_FEM\Turing_wave\';
@@ -76,6 +77,7 @@ L1=[0,L,0,H];
 delta = 0.1;
 D_3 = delta; D_2 = 1; D_1 = delta; ep=1;
 par=[-3 -5 -1 8 10 4 -2];
+% par(4:end)=par(4:end)*100;
 
 %% Define the Source Term and Coupling Term
 G_23 = @(u2,u3) par(6)*u2 + par(7)*u3;
@@ -97,7 +99,7 @@ fprintf(['\nInitial steady state for\n' ...
     'layer-3 is: u30=%.4f\n'...
     'layer-2 is: u20=%.4f\n'...
     'layer-1 is: u10=%.4f\n\n'], ...
-    u30,u20,u10);
+    u30-1,u20-1,u10-1);
 
 %% Assemble Matrices
 ord=3;tic
@@ -118,20 +120,22 @@ nx = 200; ny = 50;   % thin layers -> small ny
 [xq1,yq1] = meshgrid(linspace(L1(1),L1(2),nx), ...
                      linspace(L1(3),L1(4),ny));
 
-%% --- Updated kymograph storage (Packed) ---
-nKymo = floor(nt / drawperframe) + 1;
-% Space-Time (x vs t) - Averaging over y
-ky_u1_p = zeros(nx, nKymo); 
-ky_u2_p = zeros(nx, nKymo);
-ky_u3_p = zeros(nx, nKymo);
+%% Kymograph storage: every time step
 
-% Space-Time (y vs t) - Averaging over x
-kx_u1_p = zeros(ny, nKymo); 
-kx_u2_p = zeros(ny, nKymo);
-kx_u3_p = zeros(ny, nKymo);
+nKymo = nt;
 
-t_kymo = zeros(1, nKymo); % To store the specific time points
-k_idx = 0; % Counter for frames
+% x versus time: average over y
+ky_u1_p = zeros(nx,nKymo,'single');
+ky_u2_p = zeros(nx,nKymo,'single');
+ky_u3_p = zeros(nx,nKymo,'single');
+
+% y versus time: average over x
+kx_u1_p = zeros(ny,nKymo,'single');
+kx_u2_p = zeros(ny,nKymo,'single');
+kx_u3_p = zeros(ny,nKymo,'single');
+
+t_kymo = zeros(1,nKymo);
+k_idx = 0;
 
 %% Preallocate storage
 max_steps = nt;
@@ -249,6 +253,7 @@ set([ax1 ax2 ax3], 'CLim', [gmin,gmax])
 colormap('jet'); 
 cb_shared = colorbar('Position', [0.88, 0.11, 0.02, 0.81],'FontSize',24); 
 
+%%
 saveID = 0;
 
 %% Simulation iteration
@@ -296,6 +301,25 @@ u3 = u3_new;
 u2 = u2_new;
 u1 = u1_new;
 
+%% Kymograph: update at EVERY time step
+
+vq3 = griddata(p3(1,:),p3(2,:),u3,xq3,yq3);
+vq2 = griddata(p2(1,:),p2(2,:),u2,xq2,yq2);
+vq1 = griddata(p1(1,:),p1(2,:),u1,xq1,yq1);
+
+k_idx = k_idx + 1;
+t_kymo(k_idx) = t;
+
+% x-time kymographs: average over y
+ky_u1_p(:,k_idx) = single(mean(vq1,1,'omitnan').');
+ky_u2_p(:,k_idx) = single(mean(vq2,1,'omitnan').');
+ky_u3_p(:,k_idx) = single(mean(vq3,1,'omitnan').');
+
+% y-time kymographs: average over x
+kx_u1_p(:,k_idx) = single(mean(vq1,2,'omitnan'));
+kx_u2_p(:,k_idx) = single(mean(vq2,2,'omitnan'));
+kx_u3_p(:,k_idx) = single(mean(vq3,2,'omitnan'));
+
 %%
 if mod(ti,saveStride)==0 || ti==1
 
@@ -311,10 +335,6 @@ end
 
 %% Plot and gif
     if mod(ti, drawperframe) == 1
-        vq3 = griddata(p3(1,:),p3(2,:),u3,xq3,yq3);
-        vq2 = griddata(p2(1,:),p2(2,:),u2,xq2,yq2);
-        vq1 = griddata(p1(1,:),p1(2,:),u1,xq1,yq1);
-
         gmin = min([gmin; vq1(:); vq2(:); vq3(:)]);
         gmax = max([gmax; vq1(:); vq2(:); vq3(:)]);
         set([ax1 ax2 ax3], 'CLim', [gmin,gmax]);
@@ -353,10 +373,13 @@ end
         
     end
     if any(ti==jjj)
-        fname = sprintf('%s%s_t_%3.2f.png', prefix, eval, t);
-        saveas(fig, fname);
-        fname = sprintf('%s%s_t_%3.2f.fig', prefix, eval, t);
-        saveas(fig, fname);
+        drawnow;
+        fname = sprintf('%s%s_t_%3.2f.png',prefix,eval,t);
+        exportgraphics(fig,fname,'Resolution',300);
+        fname = sprintf('%s%s_t_%3.2f.pdf',prefix,eval,t);
+        exportgraphics(fig,fname,'ContentType','vector');
+        fname = sprintf('%s%s_t_%3.2f.fig',prefix,eval,t);
+        savefig(fig,fname);
     end
     if ~pattern_detected && maxErr < tol
         fprintf('\nPattern fully developed at t = %.5f\n', t);
@@ -367,22 +390,6 @@ end
     if ti == stopti
         break;
     end
-
-%% kymograph values
-    k_idx = k_idx + 1; % Increment the "packed" counter
-    t_kymo(k_idx) = t;  % Save the current time
-        
-    % --- Kymograph: Averaging over X to see Y-profile changes ---
-    % No transpose needed: mean(..., 2) gives (ny x 1)
-    kx_u1_p(:, k_idx) = mean(vq1, 2, 'omitnan');
-    kx_u2_p(:, k_idx) = mean(vq2, 2, 'omitnan');
-    kx_u3_p(:, k_idx) = mean(vq3, 2, 'omitnan');
-
-    % --- Kymograph: Averaging over Y to see X-profile changes ---
-    % Transpose needed: mean(..., 1) gives (1 x nx), we need (nx x 1)
-    ky_u1_p(:, k_idx) = mean(vq1, 1, 'omitnan').';
-    ky_u2_p(:, k_idx) = mean(vq2, 1, 'omitnan').';
-    ky_u3_p(:, k_idx) = mean(vq3, 1, 'omitnan').';
 end
 
 %% savemat
@@ -400,6 +407,21 @@ mobj0.T = T;
 mobj0.nsave = saveID;
 
 end
+%% Export final pattern
+
+drawnow;
+
+exportgraphics(fig, ...
+    [prefix,eval,'_final.png'], ...
+    'Resolution',300);
+
+exportgraphics(fig, ...
+    [prefix,eval,'_final.pdf'], ...
+    'ContentType','vector');
+
+savefig(fig, ...
+    [prefix,eval,'_final.fig']);
+
 %% kymograph
 save([prefix '_kymo_0.mat'], ...
      't_kymo','xq1','yq1','xq2','yq2', 'xq3', 'yq3', ...
@@ -421,14 +443,16 @@ skip=1;
 % min_y=-15;
 k_idxx=k_idx;
 
-%
+
+%% Kymograph: Layer 1
 fig_ky1 = figure('Color','w');
-imagesc(xq1(1,:), t_kymo(1:skip:k_idxx), ky_u1_p(:,1:skip:k_idxx).');
-axis xy; 
-ylabel('$t$','Interpreter','latex');
-xlabel('$x$','Interpreter','latex');
-xlim([min(xq1,[],'all'),max(xq1,[],'all')])
-ylim([t_kymo(1),max_t])
+imagesc(xq1(1,:),t_kymo(1:k_idx), ...
+    double(ky_u1_p(:,1:k_idx).'));
+axis xy;
+xlabel('x','Interpreter','latex');
+ylabel('t','Interpreter','latex');
+xlim([0 L]);
+ylim([t_kymo(1),t_kymo(k_idx)]);
 clim([min_y,max_y])
 set(gca,'FontSize',12)
 ax1 = gca;
@@ -437,17 +461,26 @@ colormap('jet');
 cb1=colorbar;
 cb1.Position=[0.92,0.13,0.02,0.8];
 
-saveas(fig_ky1,[prefix, '_kymo_yavg_layer1.png']);
-saveas(fig_ky1,[prefix, '_kymo_yavg_layer1.fig']);
+exportgraphics(fig_ky1, ...
+    [prefix,eval,'_kymo_layer1.png'], ...
+    'Resolution',300);
 
-%
+exportgraphics(fig_ky1, ...
+    [prefix,eval,'_kymo_layer1.pdf'], ...
+    'ContentType','image');
+
+savefig(fig_ky1, ...
+    [prefix,eval,'_kymo_layer1.fig']);
+
+%% Kymograph: Layer 2
 fig_ky2 = figure('Color','w');
-imagesc(xq2(1,:), t_kymo(1:skip:k_idxx), ky_u2_p(:,1:skip:k_idxx).');
-axis xy; colormap('jet'); colorbar;
-ylabel('$t$','Interpreter','latex');
-xlabel('$x$','Interpreter','latex');
-xlim([min(xq1,[],'all'),max(xq1,[],'all')])
-ylim([t_kymo(1),max_t])
+imagesc(xq2(1,:),t_kymo(1:k_idx), ...
+    double(ky_u2_p(:,1:k_idx).'));
+axis xy;
+xlabel('x','Interpreter','latex');
+ylabel('t','Interpreter','latex');
+xlim([0 L]);
+ylim([t_kymo(1),t_kymo(k_idx)]);
 clim([min_y,max_y])
 set(gca,'FontSize',12)
 ax2 = gca;
@@ -456,17 +489,27 @@ colormap('jet');
 cb2=colorbar;
 cb2.Position=[0.92,0.13,0.02,0.8];
 
-saveas(fig_ky2,[prefix, '_kymo_yavg_layer2.png']);
-saveas(fig_ky2,[prefix, '_kymo_yavg_layer2.fig']);
+exportgraphics(fig_ky2, ...
+    [prefix,eval,'_kymo_layer2.png'], ...
+    'Resolution',300);
 
-%
+exportgraphics(fig_ky2, ...
+    [prefix,eval,'_kymo_layer2.pdf'], ...
+    'ContentType','image');
+
+savefig(fig_ky2, ...
+    [prefix,eval,'_kymo_layer2.fig']);
+
+%% Kymograph: Layer 3
+
 fig_ky3 = figure('Color','w');
-imagesc(xq3(1,:), t_kymo(1:skip:k_idxx), ky_u3_p(:,1:skip:k_idxx).');
-axis xy; colormap('jet'); colorbar;
-ylabel('$t$','Interpreter','latex');
-xlabel('$x$','Interpreter','latex');
-xlim([min(xq1,[],'all'),max(xq1,[],'all')])
-ylim([t_kymo(1),max_t])
+imagesc(xq3(1,:),t_kymo(1:k_idx), ...
+    double(ky_u3_p(:,1:k_idx).'));
+axis xy;
+xlabel('x','Interpreter','latex');
+ylabel('t','Interpreter','latex');
+xlim([0 L]);
+ylim([t_kymo(1),t_kymo(k_idx)]);
 clim([min_y,max_y])
 set(gca,'FontSize',12)
 ax3 = gca;
@@ -475,8 +518,16 @@ colormap('jet');
 cb3=colorbar;
 cb3.Position=[0.92,0.13,0.02,0.8];
 
-saveas(fig_ky3,[prefix, '_kymo_yavg_layer3.png']);
-saveas(fig_ky3,[prefix, '_kymo_yavg_layer3.fig']);
+exportgraphics(fig_ky3, ...
+    [prefix,eval,'_kymo_layer3.png'], ...
+    'Resolution',300);
+
+exportgraphics(fig_ky3, ...
+    [prefix,eval,'_kymo_layer3.pdf'], ...
+    'ContentType','image');
+
+savefig(fig_ky3, ...
+    [prefix,eval,'_kymo_layer3.fig']);
 
 %%
 fprintf('\nDone!\n');
